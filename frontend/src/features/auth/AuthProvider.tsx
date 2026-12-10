@@ -2,13 +2,14 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from "react";
 import type { User } from "./auth.types";
 import * as storage from "./auth.storage";
-import { apiClient } from "@/shared/api/client";
+import { apiClient, setSessionExpiredHandler } from "@/shared/api/client";
 
 interface LoginResponse {
   token: string;
@@ -20,6 +21,7 @@ interface AuthContextValue {
   token: string | null;
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
+  loginAsDemo: () => Promise<void>;
   logout: () => void;
 }
 
@@ -29,16 +31,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(() => storage.getUser());
   const [token, setToken] = useState<string | null>(() => storage.getToken());
 
-  const login = useCallback(async (email: string, _password: string) => {
-    const res = await apiClient<LoginResponse>("auth/login", {
-      method: "POST",
-      body: { email, password: _password },
-    });
-    storage.setToken(res.token);
-    storage.setUser(res.user);
-    setToken(res.token);
-    setUser(res.user);
+  const startSession = useCallback((session: LoginResponse) => {
+    storage.setToken(session.token);
+    storage.setUser(session.user);
+    setToken(session.token);
+    setUser(session.user);
   }, []);
+
+  const login = useCallback(
+    async (email: string, password: string) => {
+      startSession(
+        await apiClient<LoginResponse>("auth/login", {
+          method: "POST",
+          body: { email, password },
+        })
+      );
+    },
+    [startSession]
+  );
+
+  const loginAsDemo = useCallback(async () => {
+    startSession(await apiClient<LoginResponse>("auth/demo", { method: "POST" }));
+  }, [startSession]);
 
   const logout = useCallback(() => {
     storage.clearToken();
@@ -47,15 +61,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, []);
 
+  // RequireAuth sends the user back to the login page once the session is cleared.
+  useEffect(() => {
+    setSessionExpiredHandler(logout);
+    return () => setSessionExpiredHandler(null);
+  }, [logout]);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
       token,
       isAuthenticated: Boolean(token && user),
       login,
+      loginAsDemo,
       logout,
     }),
-    [user, token, login, logout]
+    [user, token, login, loginAsDemo, logout]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

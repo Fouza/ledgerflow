@@ -11,7 +11,7 @@ router.get("/", async (_req: Request, res: Response) => {
   res.json(companies);
 });
 
-router.get("/:id/timeline", async (req: Request, res: Response) => {
+router.get("/:id/timeline", async (req: Request<{ id: string }>, res: Response) => {
   const companyPublicId = req.params.id;
   const company = await companyRepo.getCompany(companyPublicId);
   if (!company) {
@@ -22,7 +22,7 @@ router.get("/:id/timeline", async (req: Request, res: Response) => {
   res.json(items);
 });
 
-router.get("/:id/jobs", async (req: Request, res: Response) => {
+router.get("/:id/jobs", async (req: Request<{ id: string }>, res: Response) => {
   const companyPublicId = req.params.id;
   const type = (req.query.type as string) ?? "CALL_ANALYSIS";
   const company = await companyRepo.getCompany(companyPublicId);
@@ -49,7 +49,7 @@ router.get("/:id/jobs", async (req: Request, res: Response) => {
   );
 });
 
-router.get("/:id", async (req: Request, res: Response) => {
+router.get("/:id", async (req: Request<{ id: string }>, res: Response) => {
   const company = await companyRepo.getCompany(req.params.id);
   if (!company) {
     res.status(404).json({ error: "Company not found" });

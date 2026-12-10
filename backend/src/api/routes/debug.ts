@@ -4,7 +4,7 @@ import { Call } from "../../db/models/Call";
 
 const router = Router();
 
-router.get("/companies/:id/calls-with-transcripts", async (req: Request, res: Response) => {
+router.get("/companies/:id/calls-with-transcripts", async (req: Request<{ id: string }>, res: Response) => {
   const companyPublicId = req.params.id;
   if (!companyPublicId) {
     res.status(400).json({ error: "Company id required" });

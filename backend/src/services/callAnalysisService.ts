@@ -5,26 +5,26 @@ import { TimelineItem } from "../db/models/TimelineItem";
 import { getTranscriptProvider } from "./transcripts";
 import { generateSectionHtml } from "./analysis/htmlSectionGenerator";
 import { emitToUser } from "../realtime/emit";
+import { ANALYSIS_SECTIONS } from "./analysis/sections";
 
-const DEFAULT_SECTIONS = [
-  "Summary",
-  "Deal Overview",
-  "To-do List",
-  "Draft Email",
-  "Risks",
-  "Next Actions",
-];
 
 export interface StartCallAnalysisInput {
   companyId: string;
   callIds: string[];
-  sections: string[];
+  sections?: string[];
   userId: string;
 }
 
-export function startCallAnalysisJob(input: StartCallAnalysisInput): string {
-  const sections =
-    input.sections?.length > 0 ? input.sections : DEFAULT_SECTIONS;
+export interface StartedJob {
+  jobId: string;
+  sections: string[];
+}
+
+/** Saves the job before returning, so a client can poll it as soon as it gets the 202. */
+export async function startCallAnalysisJob(
+  input: StartCallAnalysisInput
+): Promise<StartedJob> {
+  const sections = input.sections?.length ? input.sections : [...ANALYSIS_SECTIONS];
   const publicId = `job-${randomBytes(8).toString("hex")}`;
   const job = new Job({
     publicId,
@@ -36,12 +36,11 @@ export function startCallAnalysisJob(input: StartCallAnalysisInput): string {
     progress: 0,
     createdByUserId: input.userId,
   });
-  job.save().then(() => {
-    executeCallAnalysisJob(publicId).catch((err) => {
-      console.error("Call analysis job failed:", err);
-    });
+  await job.save();
+  executeCallAnalysisJob(publicId).catch((err) => {
+    console.error("Call analysis job failed:", err);
   });
-  return publicId;
+  return { jobId: publicId, sections };
 }
 
 async function executeCallAnalysisJob(jobId: string): Promise<void> {
@@ -108,6 +107,8 @@ async function executeCallAnalysisJob(jobId: string): Promise<void> {
             transcript.meta
           );
           call.analysis.sections[sectionName] = html;
+          // Mixed field: Mongoose does not see changes made inside the object.
+          call.markModified("analysis.sections");
           updateProgress();
           await job.save();
           emit("CALL_ANALYSIS_JOB_UPDATED", {

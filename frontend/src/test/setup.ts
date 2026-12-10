@@ -13,3 +13,10 @@ Object.defineProperty(window, "matchMedia", {
     dispatchEvent: () => {},
   }),
 });
+
+// Recent Node versions define their own `localStorage`, which hides the one from jsdom.
+const { jsdom } = globalThis as unknown as { jsdom: { window: Window } };
+Object.defineProperty(globalThis, "localStorage", {
+  configurable: true,
+  value: jsdom.window.localStorage,
+});

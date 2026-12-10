@@ -93,6 +93,9 @@ export function RealtimeProvider({
       queryClient.invalidateQueries({
         queryKey: ["companyCalls", payload.companyId],
       });
+      queryClient.invalidateQueries({
+        queryKey: ["companyTimeline", payload.companyId],
+      });
       toast.success("Call analysis ready");
       readyTimeoutRef.current = setTimeout(() => setCurrentJob(null), 2000);
     });

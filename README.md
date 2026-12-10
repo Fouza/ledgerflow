@@ -1,140 +1,93 @@
 # LedgerFlow
 
-LedgerFlow is an SME workspace that combines a **unified timeline** (calls, notes, tasks, emails, SMS, and call analysis) per company with **AI-powered call analysis** so teams can see what happened and act on call outcomes without listening to full recordings.
+[![CI](https://github.com/fouza/ledgerflow/actions/workflows/ci.yml/badge.svg)](https://github.com/fouza/ledgerflow/actions/workflows/ci.yml)
 
-## Key features
+A workspace for small finance and sales teams. Each company gets one timeline of its calls, notes, tasks, emails and messages, and recorded calls can be analysed in the background while progress streams to the page.
 
-- **Companies** — List and open companies (entities) with detail views.
-- **Calls** — View calls by company with direction, duration, status, and recording flag.
-- **Batch analyze** — Analyze a single call or all recorded calls for a given day (section selector, progress, per-call loading).
-- **Timeline** — Per-company timeline (Summary tab) with calls, call-analysis results, and placeholder notes/emails/SMS/tasks; click-through to the Calls tab and scroll to a specific call.
-- **Realtime updates** — WebSocket events for analysis job progress and completion; UI refetches and clears loading when ready.
+**[Open the live demo](https://ledgerflow-ivory.vercel.app)** and click **Try the demo**. The API runs on a free server that sleeps when idle, so the first sign-in can take up to a minute.
 
-## Tech stack
+![Calls for a company, with a finished analysis](docs/calls.png)
 
-| Layer    | Stack |
-|----------|--------|
-| Frontend | React 18, Vite, TypeScript, TanStack Query, React Router, Socket.IO client, Tailwind CSS, Radix/shadcn-style UI |
-| Backend  | Node.js, Express, TypeScript, MongoDB (Mongoose), Socket.IO, Zod |
+## What it shows
 
-## Architecture (High-level)
+- **Background jobs without blocking requests.** Starting an analysis returns `202 Accepted` and a job id. The work continues on the server.
+- **Live progress.** Socket.IO sends job events only to the user who started the job. The page then refreshes the affected TanStack Query data.
+- **Typed from end to end.** Both sides are TypeScript. Zod checks request bodies on the server and responses in the browser.
+- **Tests on every pull request.** API and realtime tests run against an in-memory MongoDB.
+
+## What is real and what is sample data
+
+| Part | State |
+|---|---|
+| Companies, calls, jobs, progress events, sign-in | Working, stored in MongoDB |
+| Call analysis text | **Filled in from a template. No AI model is called yet.** |
+| Notes, emails, SMS and tasks on the timeline | Generated sample items |
+| Dashboard, Reports, Integrations, Settings, "Add Company" | Interface only |
+
+## How an analysis runs
 
 ```
-Frontend (React + TanStack Query)
-        |
-        | REST (POST /api/analyze_call)
-        v
-Backend (Express)
-        |
-        | creates Job (Mongo)
-        v
-Background Job Processor
-        |
-        | stores analysis in Call.analysis
-        | emits Socket.IO events
-        v
-Socket.IO (user room)
-        |
-        v
-Frontend invalidates queries → UI updates
+Browser                         API                          MongoDB
+  | POST /api/analyze_call       |                              |
+  |----------------------------->| save job (queued) ---------->|
+  |<------------- 202 + jobId ---|                              |
+  |                              | for each call and section:   |
+  |<-- CALL_ANALYSIS_JOB_UPDATED |   write progress ----------->|
+  |<-- CALL_ANALYSIS_READY ------| save analysis -------------->|
+  | refetch calls and timeline   |                              |
 ```
 
-## Why TanStack Query?
+A client without a socket can poll `GET /api/jobs/:jobId` instead. [CASE_STUDY.md](CASE_STUDY.md) explains the decisions and tradeoffs.
 
-LedgerFlow treats most data as **server state** (companies, calls, timeline, jobs).  
-TanStack Query provides:
+## Stack
 
-- Caching
-- Background refetching
-- Query invalidation
-- Automatic loading/error state management
+- **Frontend:** React 18, Vite, TypeScript, TanStack Query, React Router, Socket.IO client, Tailwind CSS, shadcn/ui
+- **Backend:** Node.js, Express 5, TypeScript, MongoDB with Mongoose, Socket.IO, Zod, JWT
 
-This avoids boilerplate and overusing global state tools like Redux for server-driven data.
+## Run it locally
 
-## Setup
-
-### 1. Backend
+You need Node.js 20 or later and MongoDB on `localhost:27017`.
 
 ```bash
 cd backend
 npm install
 cp .env.example .env
+npm run dev        # http://localhost:4000, loads the sample data
 ```
 
-Edit `backend/.env` (see [Environment variables](#environment-variables) below). Then:
+In a second terminal:
 
 ```bash
-npm run seed
-npm run dev
-```
-
-API runs at `http://localhost:4000`. Health: `GET /api/health`.
-
-### 2. Frontend
-
-```bash
-cd frontend/ledger-dash-kit
+cd frontend
 npm install
 cp .env.example .env
+npm run dev        # http://localhost:5173
 ```
 
-Edit `frontend/ledger-dash-kit/.env` so it points at the backend. Then:
+Click **Try the demo**, or sign in with `demo@ledgerflow.example` and `ledgerflow-demo`. That account is public on purpose and only sees sample data.
+
+## Tests
 
 ```bash
-npm run dev
+cd backend && npm test     # starts its own in-memory MongoDB
+cd frontend && npm test
 ```
 
-App runs at `http://localhost:5173`. Log in with any email (e.g. `user@example.com`); the backend returns a demo token.
+The first backend run downloads a MongoDB binary.
 
-## Environment variables
+## Deploy
 
-### Backend — `backend/.env`
+The demo runs on Vercel (`frontend`) and Render (`backend`).
 
-```env
-PORT=4000
-NODE_ENV=development
+| Where | Variable | Value |
+|---|---|---|
+| Backend | `NODE_ENV` | `production` |
+| Backend | `MONGO_URI` | MongoDB connection string |
+| Backend | `MONGO_DB_NAME` | Database name (default `ledgerflow`) |
+| Backend | `JWT_SECRET` | Long random value, for example from `openssl rand -hex 32` |
+| Backend | `SEED_ON_START` | `true` to load the sample data |
+| Backend | `CORS_ORIGIN` | Frontend URL (optional) |
+| Frontend | `VITE_API_URL` | `https://<api-host>/api` |
+| Frontend | `VITE_WS_URL` | `https://<api-host>` |
 
-MONGO_URI=mongodb://localhost:27017/ledger-dash
-MONGO_DB_NAME=ledger-db
-```
-
-Create this file from `backend/.env.example`. Use a real MongoDB instance for production.
-
-### Frontend — `frontend/ledger-dash-kit/.env`
-
-```env
-VITE_API_URL=http://localhost:4000/api
-VITE_WS_URL=http://localhost:4000
-```
-
-Create this file from `frontend/ledger-dash-kit/.env.example`. Restart the dev server after changing these.
-
-## How call analysis works
-
-1. **Request** — Client sends `POST /api/analyze_call` (or `POST /api/companies/:id/calls/analyze-day`) with `companyId`, `callIds` (and optional `sections` or `date`).
-2. **202 + jobId** — Server starts an async job and immediately returns `202 Accepted` with `{ jobId, companyId, callIds, sections }`. No long-held HTTP request.
-3. **Progress** — Server emits `CALL_ANALYSIS_JOB_UPDATED` over WebSocket (per user) with `progress` and `callIds` so the UI can show a progress bar and per-call loading.
-4. **Completion** — When the job finishes, the server emits `CALL_ANALYSIS_READY`; the frontend invalidates the company calls query, refetches, and clears loading. On failure, `CALL_ANALYSIS_ERROR` is emitted.
-5. **Polling (optional)** — Client can also poll `GET /api/jobs/:jobId` for status and progress.
-
-## Testing
-
-**Backend**
-
-```bash
-cd backend
-npm test              # Run once (Vitest)
-npm run test:watch    # Watch mode
-```
-
-Uses `NODE_ENV=test`. Auth header in tests: `Authorization: Bearer bearer-fake-token`.
-
-**Frontend**
-
-```bash
-cd frontend/ledger-dash-kit
-npm test
-npm run test:watch
-```
-
-Vitest + React Testing Library. Ensure `VITE_API_URL` / `VITE_WS_URL` point at a test backend or mocks as needed.
+`GET /api/health` says whether the API can reach its database.

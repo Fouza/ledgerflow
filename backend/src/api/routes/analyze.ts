@@ -3,11 +3,12 @@ import { z } from "zod";
 import * as companyRepo from "../../db/repositories/companyRepository";
 import { Call } from "../../db/models/Call";
 import { startCallAnalysisJob } from "../../services/callAnalysisService";
+import { sectionsSchema } from "../../services/analysis/sections";
 
 const bodySchema = z.object({
   companyId: z.string().min(1),
-  callIds: z.array(z.string().min(1)).min(1),
-  sections: z.array(z.string()).optional(),
+  callIds: z.array(z.string().min(1)).min(1).max(50),
+  sections: sectionsSchema,
 });
 
 const router = Router();
@@ -22,7 +23,7 @@ router.post("/", async (req: Request, res: Response) => {
     return;
   }
 
-  const { companyId, callIds, sections: rawSections } = parsed.data;
+  const { companyId, callIds, sections: requestedSections } = parsed.data;
   const userId = req.auth?.userId;
   if (!userId) {
     res.status(401).json({ error: "Unauthorized" });
@@ -49,22 +50,10 @@ router.post("/", async (req: Request, res: Response) => {
     return;
   }
 
-  const sections =
-    rawSections && rawSections.length > 0
-      ? rawSections
-      : [
-          "Summary",
-          "Deal Overview",
-          "To-do List",
-          "Draft Email",
-          "Risks",
-          "Next Actions",
-        ];
-
-  const jobId = startCallAnalysisJob({
+  const { jobId, sections } = await startCallAnalysisJob({
     companyId,
     callIds,
-    sections,
+    sections: requestedSections,
     userId,
   });
 

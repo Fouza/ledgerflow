@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -38,14 +39,14 @@ export function AnalysisModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="max-h-[85vh] max-w-2xl overflow-hidden flex flex-col"
-        aria-describedby={undefined}
-      >
+      <DialogContent className="max-h-[85vh] max-w-2xl overflow-hidden flex flex-col">
         <DialogHeader>
           <DialogTitle>
             Analysis — {call.contactName || call.phone}
           </DialogTitle>
+          <DialogDescription>
+            Demo output: filled in from a template. No AI model is called yet.
+          </DialogDescription>
         </DialogHeader>
         <div className="overflow-y-auto flex-1 pr-2 space-y-6 -mr-2">
           {orderedSections.map((name) => (
