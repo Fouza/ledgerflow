@@ -6,8 +6,35 @@ function getToken(): string | null {
   return localStorage.getItem("token");
 }
 
-export interface RequestOptions extends RequestInit {
-  signal?: AbortSignal;
+export interface RequestOptions extends Omit<RequestInit, "body"> {
+  /** Plain objects are sent as JSON. */
+  body?: unknown;
+}
+
+/** Long enough for a sleeping free-tier server to wake up. */
+const TIMEOUT_MS = 90_000;
+
+let onSessionExpired: (() => void) | null = null;
+
+/** Called when the API rejects a token we sent, for example because it expired. */
+export function setSessionExpiredHandler(handler: (() => void) | null): void {
+  onSessionExpired = handler;
+}
+
+async function request(url: string, init: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  const timer = setTimeout(abort, TIMEOUT_MS);
+  init.signal?.addEventListener("abort", abort);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (init.signal?.aborted) throw err;
+    throw new ApiError("Can't reach the server. Please try again in a minute.", 0);
+  } finally {
+    clearTimeout(timer);
+    init.signal?.removeEventListener("abort", abort);
+  }
 }
 
 async function handleResponse<T>(response: Response): Promise<T> {
@@ -48,17 +75,14 @@ export async function apiClient<T>(
     (headers as Record<string, string>)["Authorization"] = `Bearer ${token}`;
   }
 
-  let body = options.body;
-  if (typeof body === "object" && body !== null && !(body instanceof FormData) && !(body instanceof URLSearchParams)) {
+  let body: BodyInit | undefined;
+  if (options.body !== undefined) {
     (headers as Record<string, string>)["Content-Type"] = "application/json";
-    body = JSON.stringify(body);
+    body = JSON.stringify(options.body);
   }
 
   const url = path.startsWith("http") ? path : `${baseUrl.replace(/\/$/, "")}/${path.replace(/^\//, "")}`;
-  const response = await fetch(url, {
-    ...options,
-    headers,
-    body,
-  });
+  const response = await request(url, { ...options, headers, body });
+  if (response.status === 401 && token) onSessionExpired?.();
   return handleResponse<T>(response);
 }
