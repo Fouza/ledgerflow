@@ -7,7 +7,7 @@
 **Solution:** LedgerFlow provides a per-company workspace with:
 
 - A **unified timeline** (calls, call-analysis results, notes, tasks, emails, SMS) so relationship managers see what happened and when.
-- **Call analysis** that turns recordings/transcripts into sections (Summary, Deal Overview, To-do List, Draft Email, Risks, Next Actions), with support for single-call and **batch/day-level** analysis.
+- A **call analysis flow** that turns transcripts into sections (Summary, Deal Overview, To-do List, Draft Email, Risks, Next Actions), with support for single-call and **batch/day-level** analysis.
 - **Realtime updates** so the UI reflects job progress and completion without polling.
 
 The system demonstrates this end-to-end: companies, calls, timeline, async analysis jobs, and WebSocket-driven invalidation.
@@ -19,7 +19,8 @@ The system demonstrates this end-to-end: companies, calls, timeline, async analy
 - Clean separation of API, services, and persistence
 - Feature-based React structure
 - Server-state management best practices
-- Pluggable AI provider design
+
+The analysis text itself is filled in from a template for now. The job, progress and storage flow around it is real; connecting an AI model is listed under future improvements.
 
 ---
 
@@ -53,7 +54,7 @@ The system demonstrates this end-to-end: companies, calls, timeline, async analy
 | Progress per section (calls × sections) | Smooth progress for batch jobs; users see incremental updates. | More DB writes and WS messages per job. |
 | Timeline built on-the-fly (calls + call_analysis from Call; pseudo note/email/sms/task in memory) | Single source of truth (Call model); no duplicate timeline storage for analysis. Pseudo items keep the UX consistent without new tables. | Timeline endpoint does more work per request; pseudo items are deterministic, not user-editable. |
 | Socket.IO per user room | Simple targeting; only the user who started the job gets progress and completion. | Requires auth and room join on connect. |
-| Fake auth (tokens in code) | Fast demo and testing without OAuth/JWT setup. | Not suitable for production; must be replaced. |
+| JWT login with a public demo account | Visitors get in with one click, while the API and the socket still check a signed token. | No sign-up or roles yet; a token stays valid until it expires (12 hours). |
 
 ---
 
@@ -64,6 +65,6 @@ The system demonstrates this end-to-end: companies, calls, timeline, async analy
 | **Aircall ingestion** | Integrate Aircall (or similar) via OAuth + webhooks: sync calls and recordings, optionally trigger analysis when a new recording is available. |
 | **Vertex / Gemini provider** | Replace template-based section generation with a real AI provider (e.g. Vertex AI, Gemini): send transcript + prompts per section, store HTML or structured output; keep existing API and timeline shape. |
 | **RBAC** | Introduce roles and permissions; scope companies and calls by org/tenant and user membership; enforce in middleware and queries. |
-| **Deploy** | Add Docker/Compose or PaaS config; separate MongoDB and Socket.IO in production; use real JWT or OAuth for auth and secure WebSocket handshake. |
+| **Deploy** | Add Docker/Compose or PaaS config; separate MongoDB and Socket.IO in production; add sign-up or OAuth. |
 
 These extensions are designed to plug into the current 202/job + Socket.IO + TanStack Query flow without changing the core UX or API contract.

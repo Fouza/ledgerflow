@@ -33,7 +33,7 @@ App is served at `http://localhost:5173` by default. Use the same origin or conf
 
 ## Demo login
 
-Backend fake auth accepts any email; `user@example.com` (or email containing `2` for user-2) returns a token that the app stores and sends as `Authorization: Bearer <token>`. No password. See backend README for valid tokens if calling the API directly.
+Click **Try the demo**. The app stores the returned token and sends it as `Authorization: Bearer <token>`. When the API rejects the token, the app goes back to the login page.
 
 ## How to test
 
@@ -42,4 +42,4 @@ npm test           # Run tests once (Vitest)
 npm run test:watch # Watch mode
 ```
 
-Tests use Vitest and React Testing Library. Point `VITE_API_URL` / `VITE_WS_URL` at a test backend or mock as needed.
+Tests use Vitest and React Testing Library. Requests are mocked, so no backend is needed.
