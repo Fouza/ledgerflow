@@ -1,7 +1,13 @@
-import { connectMongo } from "../src/db/mongo";
+import { beforeAll, afterAll } from "vitest";
+import { connectMongo, mongoose } from "../src/db/mongo";
 import { seed } from "../src/db/seed";
 
-export default async function setup(): Promise<void> {
+beforeAll(async () => {
   await connectMongo();
+  await mongoose.connection.dropDatabase();
   await seed();
-}
+});
+
+afterAll(async () => {
+  await mongoose.disconnect();
+});

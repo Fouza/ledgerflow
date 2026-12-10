@@ -1,8 +1,9 @@
 import { describe, it, expect } from "vitest";
 import request from "supertest";
 import app from "../src/app";
+import { demoAuthHeader } from "./helpers";
 
-const AUTH_HEADER = { Authorization: "Bearer bearer-fake-token" };
+const AUTH_HEADER = demoAuthHeader();
 
 describe("GET /api/companies", () => {
   it("returns 200 and seeded companies", async () => {

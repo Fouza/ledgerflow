@@ -1,8 +1,9 @@
 import { describe, it, expect } from "vitest";
 import request from "supertest";
 import app from "../src/app";
+import { demoAuthHeader, waitForJob } from "./helpers";
 
-const AUTH = { Authorization: "Bearer bearer-fake-token" };
+const AUTH = demoAuthHeader();
 
 describe("POST /api/analyze_call", () => {
   it(
@@ -47,12 +48,12 @@ describe("POST /api/analyze_call", () => {
     const res = await request(app)
       .post("/api/analyze_call")
       .set(AUTH)
-      .send({ companyId: "company-1", callIds: ["call-1", "call-18"] });
+      .send({ companyId: "company-1", callIds: ["call-1", "call-4"] });
     expect(res.status).toBe(202);
     expect(res.body).toHaveProperty("jobId");
     expect(res.body.jobId).toMatch(/^job-[a-f0-9]+$/);
     expect(res.body).toHaveProperty("companyId", "company-1");
-    expect(res.body.callIds).toEqual(["call-1", "call-18"]);
+    expect(res.body.callIds).toEqual(["call-1", "call-4"]);
     expect(res.body).toHaveProperty("sections");
   });
 });
@@ -156,14 +157,7 @@ describe("Call analysis end-to-end", () => {
       expect(createRes.status).toBe(202);
       const jobId = createRes.body.jobId;
 
-      for (let i = 0; i < 20; i++) {
-        await new Promise((r) => setTimeout(r, 500));
-        const jobRes = await request(app).get(`/api/jobs/${jobId}`).set(AUTH);
-        if (jobRes.body.status === "completed") break;
-        if (jobRes.body.status === "failed") {
-          throw new Error(`Job failed: ${jobRes.body.error}`);
-        }
-      }
+      await waitForJob(jobId);
 
       const callsRes = await request(app)
         .get("/api/companies/company-1/calls")
@@ -193,14 +187,7 @@ describe("Call analysis end-to-end", () => {
       const callIds: string[] = createRes.body.callIds;
       expect(callIds.length).toBeGreaterThanOrEqual(1);
 
-      for (let i = 0; i < 40; i++) {
-        await new Promise((r) => setTimeout(r, 500));
-        const jobRes = await request(app).get(`/api/jobs/${jobId}`).set(AUTH);
-        if (jobRes.body.status === "completed") break;
-        if (jobRes.body.status === "failed") {
-          throw new Error(`Job failed: ${jobRes.body.error}`);
-        }
-      }
+      await waitForJob(jobId);
 
       const timelineRes = await request(app)
         .get("/api/companies/company-1/timeline")
@@ -221,4 +208,35 @@ describe("Call analysis end-to-end", () => {
     },
     { timeout: 25000 }
   );
+
+  it("keeps earlier sections when a call is analysed again with new ones", async () => {
+    for (const section of ["Summary", "Risks"]) {
+      const res = await request(app)
+        .post("/api/analyze_call")
+        .set(AUTH)
+        .send({ companyId: "company-1", callIds: ["call-16"], sections: [section] });
+      expect(res.status).toBe(202);
+      await waitForJob(res.body.jobId);
+    }
+
+    const calls = await request(app).get("/api/companies/company-1/calls").set(AUTH);
+    const call = calls.body.find((c: { id: string }) => c.id === "call-16");
+    expect(Object.keys(call.analysis.sections).sort()).toEqual(["Risks", "Summary"]);
+  });
+
+  it("rejects a call that belongs to another company", async () => {
+    const res = await request(app)
+      .post("/api/analyze_call")
+      .set(AUTH)
+      .send({ companyId: "company-1", callIds: ["call-18"] });
+    expect(res.status).toBe(400);
+  });
+
+  it("rejects an unknown section", async () => {
+    const res = await request(app)
+      .post("/api/analyze_call")
+      .set(AUTH)
+      .send({ companyId: "company-1", callIds: ["call-1"], sections: ["Horoscope"] });
+    expect(res.status).toBe(400);
+  });
 });

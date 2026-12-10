@@ -1,8 +1,9 @@
 import { describe, it, expect } from "vitest";
 import request from "supertest";
 import app from "../src/app";
+import { demoAuthHeader, waitForJob } from "./helpers";
 
-const AUTH = { Authorization: "Bearer bearer-fake-token" };
+const AUTH = demoAuthHeader();
 
 describe("GET /api/companies/:id/timeline", () => {
   it("returns 200 and items including calls", async () => {
@@ -59,14 +60,7 @@ describe("Timeline after analyze_call completes", () => {
       expect(createRes.status).toBe(202);
       const jobId = createRes.body.jobId;
 
-      for (let i = 0; i < 25; i++) {
-        await new Promise((r) => setTimeout(r, 400));
-        const jobRes = await request(app).get(`/api/jobs/${jobId}`).set(AUTH);
-        if (jobRes.body.status === "completed") break;
-        if (jobRes.body.status === "failed") {
-          throw new Error(`Job failed: ${jobRes.body.error}`);
-        }
-      }
+      await waitForJob(jobId);
 
       const timelineRes = await request(app)
         .get("/api/companies/company-1/timeline")
