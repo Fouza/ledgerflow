@@ -4,6 +4,7 @@ import { config } from "./config/env";
 import { requestLogger } from "./middleware/requestLogger";
 import { errorHandler } from "./middleware/errorHandler";
 import { authMiddleware } from "./middleware/auth";
+import { requireDatabase } from "./middleware/requireDatabase";
 import healthRoutes from "./api/routes/health";
 import authRoutes from "./api/routes/auth";
 import companiesRoutes from "./api/routes/companies";
@@ -13,11 +14,12 @@ import jobsRoutes from "./api/routes/jobs";
 
 const app = express();
 
-app.use(cors());
+app.use(cors({ origin: config.corsOrigin }));
 app.use(express.json());
 app.use(requestLogger);
 
 app.use("/api/health", healthRoutes);
+app.use("/api", requireDatabase);
 app.use("/api/auth", authRoutes);
 app.use("/api/companies", authMiddleware, companiesRoutes);
 app.use("/api/analyze_call", authMiddleware, analyzeRoutes);

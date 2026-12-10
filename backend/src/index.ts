@@ -4,19 +4,18 @@ import { config } from "./config/env";
 import app from "./app";
 import { setupSocket } from "./realtime/socket";
 import { setSocketServer } from "./realtime/socketServer";
-import { connectMongo } from "./db/mongo";
+import { connectMongoWithRetry } from "./db/mongo";
 import { seed } from "./db/seed";
 
 async function bootstrap(): Promise<void> {
-  await connectMongo();
-  if (config.nodeEnv !== "production") {
-    await seed();
-  }
   const httpServer = http.createServer(app);
-  const io = setupSocket(httpServer);
-  setSocketServer(io);
-  const port = Number(process.env.PORT) || 4000;
-  httpServer.listen(port, () => console.log(`Server running on ${port}`));
+  setSocketServer(setupSocket(httpServer));
+  httpServer.listen(config.port, () =>
+    console.log(`Server running on ${config.port}`)
+  );
+
+  await connectMongoWithRetry();
+  if (config.seedOnStart) await seed();
 }
 
 bootstrap().catch((err) => {

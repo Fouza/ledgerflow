@@ -3,6 +3,7 @@ import { connectMongo } from "./mongo";
 import { Company } from "./models/Company";
 import { Call } from "./models/Call";
 import { TimelineItem } from "./models/TimelineItem";
+import { ensureDemoUser } from "../services/authService";
 import {
   TRANSCRIPT_1,
   TRANSCRIPT_2,
@@ -355,6 +356,7 @@ const timelineSeed = [
 ];
 
 export async function seed(): Promise<void> {
+  await ensureDemoUser();
   for (const c of companies) {
     await Company.findOneAndUpdate(
       { publicId: c.publicId },
@@ -376,7 +378,7 @@ export async function seed(): Promise<void> {
       { upsert: true }
     );
   }
-  console.log("Seed completed: companies, calls, and timeline items upserted.");
+  console.log("Seed completed: demo user, companies, calls, and timeline items upserted.");
 }
 
 async function run(): Promise<void> {

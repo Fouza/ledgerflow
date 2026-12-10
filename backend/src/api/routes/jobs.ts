@@ -1,6 +1,5 @@
 import { Router, Request, Response } from "express";
 import { Job } from "../../db/models/Job";
-import * as companyRepo from "../../db/repositories/companyRepository";
 
 const router = Router();
 

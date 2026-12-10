@@ -3,15 +3,16 @@ import { z } from "zod";
 import * as companyRepo from "../../db/repositories/companyRepository";
 import * as callRepo from "../../db/repositories/callRepository";
 import { startCallAnalysisJob } from "../../services/callAnalysisService";
+import { sectionsSchema } from "../../services/analysis/sections";
 
 const router = Router({ mergeParams: true });
 
 const analyzeDayBodySchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD"),
-  sections: z.array(z.string()).optional(),
+  sections: sectionsSchema,
 });
 
-router.get("/", async (req: Request, res: Response) => {
+router.get("/", async (req: Request<{ id: string }>, res: Response) => {
   const companyPublicId = req.params.id;
   if (!companyPublicId) {
     res.status(400).json({ error: "Company id required" });
@@ -26,7 +27,7 @@ router.get("/", async (req: Request, res: Response) => {
   res.json(calls);
 });
 
-router.post("/analyze-day", async (req: Request, res: Response) => {
+router.post("/analyze-day", async (req: Request<{ id: string }>, res: Response) => {
   const companyId = req.params.id;
   if (!companyId) {
     res.status(400).json({ error: "Company id required" });
@@ -61,21 +62,10 @@ router.post("/analyze-day", async (req: Request, res: Response) => {
     });
     return;
   }
-  const sections =
-    parsed.data.sections && parsed.data.sections.length > 0
-      ? parsed.data.sections
-      : [
-          "Summary",
-          "Deal Overview",
-          "To-do List",
-          "Draft Email",
-          "Risks",
-          "Next Actions",
-        ];
-  const jobId = startCallAnalysisJob({
+  const { jobId, sections } = await startCallAnalysisJob({
     companyId,
     callIds,
-    sections,
+    sections: parsed.data.sections,
     userId,
   });
   res.status(202).json({
