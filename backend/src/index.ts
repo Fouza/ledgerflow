@@ -15,9 +15,8 @@ async function bootstrap(): Promise<void> {
   const httpServer = http.createServer(app);
   const io = setupSocket(httpServer);
   setSocketServer(io);
-  httpServer.listen(config.port, () => {
-    console.log(`Server running on port ${config.port}`);
-  });
+  const port = Number(process.env.PORT) || 4000;
+  httpServer.listen(port, () => console.log(`Server running on ${port}`));
 }
 
 bootstrap().catch((err) => {

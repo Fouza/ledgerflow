@@ -9,7 +9,10 @@ const FAKE_VALID_TOKENS: Record<string, string> = {
 
 export function setupSocket(httpServer: HttpServer): Server {
   const io = new Server(httpServer, {
-    cors: { origin: "*" },
+    cors: {
+      origin: process.env.CORS_ORIGIN ?? "http://localhost:5173",
+      methods: ["GET", "POST"],
+    },
   });
 
   io.use((socket, next) => {
