@@ -10,7 +10,7 @@ describe("POST /api/auth/login", () => {
       .post("/api/auth/login")
       .send({ email: DEMO_USER.email.toUpperCase(), password: DEMO_USER.password });
     expect(res.status).toBe(200);
-    expect(res.body.user).toEqual({ id: DEMO_USER.publicId, email: DEMO_USER.email });
+    expect(res.body.user.email).toBe(DEMO_USER.email);
 
     const companies = await request(app)
       .get("/api/companies")
@@ -39,10 +39,12 @@ describe("POST /api/auth/login", () => {
 });
 
 describe("POST /api/auth/demo", () => {
-  it("signs in as the demo user without credentials", async () => {
-    const res = await request(app).post("/api/auth/demo");
-    expect(res.status).toBe(200);
-    expect(res.body.user.id).toBe(DEMO_USER.publicId);
+  it("signs in without credentials and gives every visitor their own id", async () => {
+    const first = await request(app).post("/api/auth/demo");
+    const second = await request(app).post("/api/auth/demo");
+    expect(first.status).toBe(200);
+    expect(first.body.user.email).toBe(DEMO_USER.email);
+    expect(first.body.user.id).not.toBe(second.body.user.id);
   });
 });
 

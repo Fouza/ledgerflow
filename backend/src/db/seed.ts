@@ -346,13 +346,15 @@ const callsSeed: CallSeed[] = [
 ];
 
 const timelineSeed = [
-  { publicId: "ti-1", companyPublicId: "company-1", type: "note" as const, occurredAt: new Date("2025-02-24T14:30:00Z"), title: "Initial assessment completed", subtitle: "Reviewed financial documents" },
-  { publicId: "ti-2", companyPublicId: "company-1", type: "task" as const, occurredAt: new Date("2025-02-24T11:00:00Z"), title: "Submit amended Q3 filing", meta: { due: "2025-03-01" } },
-  { publicId: "ti-3", companyPublicId: "company-1", type: "email" as const, occurredAt: new Date("2025-02-24T08:00:00Z"), title: "Q4 Financial Summary — Review Required", subtitle: "To: john@acme.com" },
-  { publicId: "ti-4", companyPublicId: "company-1", type: "sms" as const, occurredAt: new Date("2025-02-23T15:00:00Z"), title: "Reminder: document upload" },
-  { publicId: "ti-5", companyPublicId: "company-2", type: "note" as const, occurredAt: new Date("2025-02-23T10:15:00Z"), title: "Board meeting follow-up" },
-  { publicId: "ti-6", companyPublicId: "company-2", type: "task" as const, occurredAt: new Date("2025-02-22T16:00:00Z"), title: "Schedule compliance review", meta: { due: "2025-03-15" } },
-  { publicId: "ti-7", companyPublicId: "company-2", type: "email" as const, occurredAt: new Date("2025-02-22T10:00:00Z"), title: "Updated engagement letter" },
+  { publicId: "ti-1", companyPublicId: "company-1", type: "note" as const, occurredAt: new Date("2025-02-24T14:30:00Z"), title: "Initial assessment completed", subtitle: "Reviewed the financial documents. Small compliance gaps in the Q3 filings." },
+  { publicId: "ti-2", companyPublicId: "company-1", type: "task" as const, occurredAt: new Date("2025-02-24T11:00:00Z"), title: "Submit amended Q3 filing", subtitle: "Correct line items 14 to 17 on the state return.", meta: { due: "2025-03-01" } },
+  { publicId: "ti-3", companyPublicId: "company-1", type: "email" as const, occurredAt: new Date("2025-02-24T08:00:00Z"), title: "Q4 financial summary: review required", subtitle: "Sent the final Q4 summary to john@acme.example for review." },
+  { publicId: "ti-4", companyPublicId: "company-1", type: "sms" as const, occurredAt: new Date("2025-02-23T15:00:00Z"), title: "Reminder: document upload", subtitle: "Asked John to upload the signed forms by Friday." },
+  { publicId: "ti-8", companyPublicId: "company-1", type: "task" as const, occurredAt: new Date("2025-02-20T08:30:00Z"), title: "Prepare Q1 estimated payments", meta: { due: "2025-04-15" } },
+  { publicId: "ti-5", companyPublicId: "company-2", type: "note" as const, occurredAt: new Date("2025-02-23T10:15:00Z"), title: "Board meeting follow-up", subtitle: "The board approved the phase 1 budget." },
+  { publicId: "ti-6", companyPublicId: "company-2", type: "task" as const, occurredAt: new Date("2025-02-22T16:00:00Z"), title: "Schedule compliance review", subtitle: "Yearly check with the external auditor.", meta: { due: "2025-03-15" } },
+  { publicId: "ti-7", companyPublicId: "company-2", type: "email" as const, occurredAt: new Date("2025-02-22T10:00:00Z"), title: "Updated engagement letter", subtitle: "Sent the revised letter with the new scope." },
+  { publicId: "ti-9", companyPublicId: "company-2", type: "sms" as const, occurredAt: new Date("2025-02-21T11:30:00Z"), title: "Meeting confirmed", subtitle: "Thursday at 2 pm." },
 ];
 
 export async function seed(): Promise<void> {

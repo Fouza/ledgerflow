@@ -1,7 +1,9 @@
+import { randomBytes } from "crypto";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { config } from "../config/env";
 import { User, type IUser } from "../db/models/User";
+import { DEMO_USER_ID } from "../db/ownership";
 
 export interface AuthPayload {
   userId: string;
@@ -15,19 +17,24 @@ export interface Session {
 
 /** Public on purpose: the demo account only sees seeded sample data. */
 export const DEMO_USER = {
-  publicId: "user-demo",
+  publicId: DEMO_USER_ID,
   email: "demo@ledgerflow.example",
   password: "ledgerflow-demo",
 } as const;
 
 const TOKEN_TTL = "12h";
 
+/** Every demo sign-in gets its own id, so visitors never see what other visitors add. */
 function createSession(user: Pick<IUser, "publicId" | "email">): Session {
+  const userId =
+    user.publicId === DEMO_USER_ID
+      ? `${DEMO_USER_ID}-${randomBytes(8).toString("hex")}`
+      : user.publicId;
   const token = jwt.sign({ email: user.email }, config.jwtSecret, {
-    subject: user.publicId,
+    subject: userId,
     expiresIn: TOKEN_TTL,
   });
-  return { token, user: { id: user.publicId, email: user.email } };
+  return { token, user: { id: userId, email: user.email } };
 }
 
 /** Returns null when the token is missing, expired, or not signed by this server. */

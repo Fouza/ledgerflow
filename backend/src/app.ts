@@ -11,6 +11,7 @@ import companiesRoutes from "./api/routes/companies";
 import debugRoutes from "./api/routes/debug";
 import analyzeRoutes from "./api/routes/analyze";
 import jobsRoutes from "./api/routes/jobs";
+import overviewRoutes from "./api/routes/overview";
 
 const app = express();
 
@@ -24,6 +25,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/companies", authMiddleware, companiesRoutes);
 app.use("/api/analyze_call", authMiddleware, analyzeRoutes);
 app.use("/api/jobs", authMiddleware, jobsRoutes);
+app.use("/api/overview", authMiddleware, overviewRoutes);
 
 if (config.nodeEnv !== "production") {
   app.use("/api/debug", authMiddleware, debugRoutes);

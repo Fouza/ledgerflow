@@ -10,7 +10,7 @@ router.get("/companies/:id/calls-with-transcripts", async (req: Request<{ id: st
     res.status(400).json({ error: "Company id required" });
     return;
   }
-  const company = await companyRepo.getCompany(companyPublicId);
+  const company = await companyRepo.getCompany(companyPublicId, req.auth!.userId);
   if (!company) {
     res.status(404).json({ error: "Company not found" });
     return;

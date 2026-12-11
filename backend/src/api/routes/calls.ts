@@ -1,10 +1,10 @@
 import { Router, Request, Response } from "express";
 import { z } from "zod";
-import * as companyRepo from "../../db/repositories/companyRepository";
 import * as callRepo from "../../db/repositories/callRepository";
 import { startCallAnalysisJob } from "../../services/callAnalysisService";
 import { sectionsSchema } from "../../services/analysis/sections";
 
+// Mounted behind requireCompany.
 const router = Router({ mergeParams: true });
 
 const analyzeDayBodySchema = z.object({
@@ -13,42 +13,17 @@ const analyzeDayBodySchema = z.object({
 });
 
 router.get("/", async (req: Request<{ id: string }>, res: Response) => {
-  const companyPublicId = req.params.id;
-  if (!companyPublicId) {
-    res.status(400).json({ error: "Company id required" });
-    return;
-  }
-  const company = await companyRepo.getCompany(companyPublicId);
-  if (!company) {
-    res.status(404).json({ error: "Company not found" });
-    return;
-  }
-  const calls = await callRepo.listCallsByCompany(companyPublicId);
-  res.json(calls);
+  res.json(await callRepo.listCallsByCompany(req.params.id));
 });
 
 router.post("/analyze-day", async (req: Request<{ id: string }>, res: Response) => {
   const companyId = req.params.id;
-  if (!companyId) {
-    res.status(400).json({ error: "Company id required" });
-    return;
-  }
   const parsed = analyzeDayBodySchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({
       error: "Invalid body",
       details: parsed.error.flatten().fieldErrors,
     });
-    return;
-  }
-  const userId = req.auth?.userId;
-  if (!userId) {
-    res.status(401).json({ error: "Unauthorized" });
-    return;
-  }
-  const company = await companyRepo.getCompany(companyId);
-  if (!company) {
-    res.status(404).json({ error: "Company not found" });
     return;
   }
   const callIds = await callRepo.getCallIdsByCompanyAndDay(
@@ -66,7 +41,7 @@ router.post("/analyze-day", async (req: Request<{ id: string }>, res: Response) 
     companyId,
     callIds,
     sections: parsed.data.sections,
-    userId,
+    userId: req.auth!.userId,
   });
   res.status(202).json({
     jobId,

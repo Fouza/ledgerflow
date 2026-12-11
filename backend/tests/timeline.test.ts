@@ -79,3 +79,70 @@ describe("Timeline after analyze_call completes", () => {
     { timeout: 15000 }
   );
 });
+
+describe("notes, tasks, emails and messages", () => {
+  const visitorA = demoAuthHeader("user-demo-timeline-a");
+  const visitorB = demoAuthHeader("user-demo-timeline-b");
+  const path = "/api/companies/company-1/timeline";
+  type Item = { id: string; type: string; title: string; done?: boolean };
+  const timeline = async (auth: { Authorization: string }): Promise<Item[]> =>
+    (await request(app).get(path).set(auth)).body;
+
+  it("returns the stored sample items of that company, newest first", async () => {
+    const res = await request(app).get(path).set(visitorA);
+    const titles = res.body.map((item: Item) => item.title);
+    expect(titles).toContain("Initial assessment completed");
+    expect(titles).not.toContain("Board meeting follow-up");
+    const dates = res.body.map((item: { occurredAt: string }) => item.occurredAt);
+    expect(dates).toEqual([...dates].sort().reverse());
+  });
+
+  it("adds an item that only its author can see", async () => {
+    const created = await request(app)
+      .post(path)
+      .set(visitorA)
+      .send({ type: "note", title: "Called the bank", details: "Waiting for an answer" });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({ type: "note", subtitle: "Waiting for an answer" });
+
+    expect((await timeline(visitorA))[0].id).toBe(created.body.id);
+    expect((await timeline(visitorB)).map((i) => i.id)).not.toContain(created.body.id);
+  });
+
+  it("rejects an unknown type, a blank title, a bad date and a due date on a note", async () => {
+    for (const body of [
+      { type: "call", title: "x" },
+      { type: "note", title: " " },
+      { type: "task", title: "x", due: "2025-02-31" },
+      { type: "note", title: "x", due: "2025-03-01" },
+    ]) {
+      expect((await request(app).post(path).set(visitorA).send(body)).status).toBe(400);
+    }
+  });
+
+  it("ticks a sample task off for one visitor only, and can undo it", async () => {
+    const setDone = (done: unknown) =>
+      request(app).patch(`${path}/ti-2`).set(visitorA).send({ done });
+    const isDone = async (auth: { Authorization: string }) =>
+      (await timeline(auth)).find((i) => i.id === "ti-2")!.done;
+
+    expect((await setDone(true)).body.done).toBe(true);
+    expect(await isDone(visitorA)).toBe(true);
+    expect(await isDone(visitorB)).toBe(false);
+
+    await setDone(false);
+    expect(await isDone(visitorA)).toBe(false);
+    expect((await setDone("yes")).status).toBe(400);
+  });
+
+  it("cannot tick off a note or another visitor's task", async () => {
+    const task = await request(app)
+      .post(path)
+      .set(visitorA)
+      .send({ type: "task", title: "Private task", due: "2025-03-01" });
+    for (const [id, auth] of [["ti-1", visitorA], [task.body.id, visitorB]] as const) {
+      const res = await request(app).patch(`${path}/${id}`).set(auth).send({ done: true });
+      expect(res.status).toBe(404);
+    }
+  });
+});

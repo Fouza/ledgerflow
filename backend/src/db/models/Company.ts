@@ -1,6 +1,7 @@
 import mongoose, { Schema, Model } from "mongoose";
+import { ownershipFields, type Ownership } from "../ownership";
 
-export interface ICompany {
+export interface ICompany extends Ownership {
   _id: mongoose.Types.ObjectId;
   publicId: string;
   name: string;
@@ -12,6 +13,7 @@ const companySchema = new Schema<ICompany>(
   {
     publicId: { type: String, required: true, unique: true },
     name: { type: String, required: true },
+    ...ownershipFields,
   },
   { timestamps: true }
 );
