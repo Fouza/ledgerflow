@@ -12,13 +12,7 @@ import { AnalysisModal } from "./AnalysisModal";
 import { ANALYSIS_SECTION_ORDER } from "@/features/analysis/constants";
 import { stripHtmlAndTruncate } from "@/features/analysis/utils";
 import type { Call } from "../api/calls.schemas";
-
-function formatTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
+import { formatTime } from "@/shared/dates";
 
 function formatDuration(sec: number): string {
   if (sec < 60) return `${sec}s`;

@@ -1,70 +1,120 @@
-import { AdminLayout } from "@/components/AdminLayout";
-import { TrendingUp, TrendingDown, DollarSign, Users, FileText, Activity } from "lucide-react";
+import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { Building2, CheckSquare, Phone, Sparkles } from "lucide-react";
+import { LoadError } from "@/components/LoadError";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useOverview } from "@/features/overview/useOverview";
+import { TaskCheckbox } from "@/features/timeline/components/TaskCheckbox";
+import { timelineItemUrl, timelineTypes } from "@/features/timeline/types";
+import { usePageTitle } from "@/hooks/usePageTitle";
+import { formatCalendarDate, formatDate } from "@/shared/dates";
 
-const stats = [
-  { label: "Revenue", value: "$48,290", change: "+12.5%", up: true, icon: DollarSign },
-  { label: "Active Entities", value: "142", change: "+3", up: true, icon: Users },
-  { label: "Reports Generated", value: "38", change: "+7", up: true, icon: FileText },
-  { label: "Sync Status", value: "Healthy", change: "All connected", up: true, icon: Activity },
-];
+function Panel({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="ledger-card space-y-3 p-5">
+      <h2 className="text-sm font-medium text-foreground">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+const linkClass = "block break-words text-sm font-medium text-foreground hover:underline";
 
 const Dashboard = () => {
+  usePageTitle("Dashboard");
+  const { data, error, isPending, refetch } = useOverview();
+
   return (
-    <AdminLayout>
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-xl font-semibold text-foreground">Dashboard</h1>
-          <p className="text-sm text-muted-foreground">Overview of your workspace</p>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {stats.map((stat) => (
-            <div key={stat.label} className="ledger-card p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-muted-foreground">{stat.label}</span>
-                <stat.icon className="h-4 w-4 text-muted-foreground" />
-              </div>
-              <div className="text-2xl font-semibold text-foreground">{stat.value}</div>
-              <div className="flex items-center gap-1 text-xs">
-                {stat.up ? (
-                  <TrendingUp className="h-3 w-3 text-success" />
-                ) : (
-                  <TrendingDown className="h-3 w-3 text-destructive" />
-                )}
-                <span className="text-muted-foreground">{stat.change}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        <div className="grid gap-4 lg:grid-cols-2">
-          <div className="ledger-card p-5 space-y-3">
-            <h2 className="text-sm font-medium text-foreground">Recent Activity</h2>
-            <div className="space-y-3">
-              {["Entity 'Acme LLC' updated", "Q4 Report generated", "Stripe integration synced", "New entity 'Beta Inc' added"].map((item, i) => (
-                <div key={i} className="flex items-center gap-3 text-sm">
-                  <div className="h-1.5 w-1.5 rounded-full bg-primary shrink-0" />
-                  <span className="text-muted-foreground">{item}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="ledger-card p-5 space-y-3">
-            <h2 className="text-sm font-medium text-foreground">Quick Actions</h2>
-            <div className="grid grid-cols-2 gap-2">
-              {["Add Entity", "Generate Report", "View Integrations", "Workspace Settings"].map((action) => (
-                <button
-                  key={action}
-                  className="rounded-md border border-border px-3 py-2 text-sm text-foreground hover:bg-accent transition-colors text-left"
-                >
-                  {action}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-xl font-semibold text-foreground">Dashboard</h1>
+        <p className="text-sm text-muted-foreground">Calls and tasks across your companies</p>
       </div>
-    </AdminLayout>
+
+      {isPending && (
+        <div role="status" className="space-y-4">
+          <span className="sr-only">Loading the dashboard</span>
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-64 w-full" />
+        </div>
+      )}
+      {!data && error && <LoadError error={error} onRetry={refetch} />}
+
+      {data && (
+        <>
+          <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            {[
+              { label: "Companies", value: data.totals.companies, icon: Building2 },
+              { label: "Calls", value: data.totals.calls, icon: Phone },
+              {
+                label: "Recordings analyzed",
+                value: `${data.totals.analysedCalls} of ${data.totals.recordedCalls}`,
+                icon: Sparkles,
+              },
+              { label: "Open tasks", value: data.totals.openTasks, icon: CheckSquare },
+            ].map(({ label, value, icon: Icon }) => (
+              <div key={label} className="ledger-card space-y-2 p-4">
+                <dt className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
+                  {label}
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden />
+                </dt>
+                <dd className="text-2xl font-semibold text-foreground">{value}</dd>
+              </div>
+            ))}
+          </dl>
+
+          <div className="grid items-start gap-4 lg:grid-cols-2">
+            <Panel title="Open tasks">
+              {data.openTasks.length === 0 && (
+                <p className="text-sm text-muted-foreground">Nothing left to do</p>
+              )}
+              <ul className="space-y-4">
+                {data.openTasks.map((task) => (
+                  <li key={task.id} className="flex items-start gap-3">
+                    <TaskCheckbox task={task} />
+                    <div className="min-w-0">
+                      <Link to={timelineItemUrl(task)} className={linkClass}>
+                        {task.title}
+                      </Link>
+                      <p className="text-xs text-muted-foreground">
+                        {task.companyName}
+                        {typeof task.meta?.due === "string" &&
+                          ` · Due ${formatCalendarDate(task.meta.due)}`}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+
+            <Panel title="Recent activity">
+              {data.recentActivity.length === 0 && (
+                <p className="text-sm text-muted-foreground">No activity yet</p>
+              )}
+              <ul className="space-y-4">
+                {data.recentActivity.map((item) => {
+                  const { icon: Icon, label } = timelineTypes[item.type];
+                  return (
+                    <li key={item.id} className="flex items-start gap-3">
+                      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
+                      <div className="min-w-0">
+                        <Link to={timelineItemUrl(item)} className={linkClass}>
+                          <span className="sr-only">{label}: </span>
+                          {item.title}
+                        </Link>
+                        <p className="text-xs text-muted-foreground">
+                          {item.companyName} · {formatDate(item.occurredAt)}
+                        </p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Panel>
+          </div>
+        </>
+      )}
+    </div>
   );
 };
 

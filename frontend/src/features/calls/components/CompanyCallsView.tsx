@@ -15,22 +15,8 @@ import { ANALYSIS_SECTION_ORDER } from "@/features/analysis/constants";
 import { useAnalysisJobProgress } from "@/shared/realtime/AnalysisJobProgressContext";
 import { CallCard } from "./CallCard";
 import type { Call } from "../api/calls.schemas";
+import { formatDay } from "@/shared/dates";
 import { ChevronDown, Inbox, RefreshCw, Sparkles } from "lucide-react";
-
-function formatDay(dateStr: string): string {
-  const date = new Date(dateStr);
-  const today = new Date();
-  const yesterday = new Date();
-  yesterday.setDate(today.getDate() - 1);
-  if (date.toDateString() === today.toDateString()) return "Today";
-  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
-  return date.toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-}
 
 type SectionFilter = "all" | "outbound" | "inbound";
 
@@ -80,9 +66,11 @@ const sectionLabels: Record<SectionFilter, string> = {
 
 interface CompanyCallsViewProps {
   companyId: string;
+  /** Call to scroll to once the list has loaded. */
+  focusCallId?: string | null;
 }
 
-export function CompanyCallsView({ companyId }: CompanyCallsViewProps) {
+export function CompanyCallsView({ companyId, focusCallId }: CompanyCallsViewProps) {
   const [section, setSection] = useState<SectionFilter>("all");
   const [analyzingSections, setAnalyzingSections] = useState<
     Record<string, string[]>
@@ -102,6 +90,15 @@ export function CompanyCallsView({ companyId }: CompanyCallsViewProps) {
     refetch,
     isRefetching,
   } = useCompanyCalls(companyId);
+  const hasCalls = Boolean(calls);
+
+  useEffect(() => {
+    if (!hasCalls || !focusCallId) return;
+    document
+      .querySelector(`[data-call-id="${CSS.escape(focusCallId)}"]`)
+      ?.scrollIntoView({ block: "center" });
+  }, [hasCalls, focusCallId]);
+
   const analyzeMutation = useAnalyzeCall(companyId);
   const analyzeDayMutation = useAnalyzeDay(companyId);
   const { currentJob } = useAnalysisJobProgress();
@@ -247,7 +244,7 @@ export function CompanyCallsView({ companyId }: CompanyCallsViewProps) {
         <div className="flex justify-end">
           <Popover>
             <PopoverTrigger asChild>
-              <Button variant="outline" size="sm" className="gap-2" aria-label="Filter by section">
+              <Button variant="outline" size="sm" className="gap-2" aria-label={`Show calls: ${sectionLabels[section]}`}>
                 {sectionLabels[section]}
                 <ChevronDown className="h-4 w-4" />
               </Button>
@@ -292,9 +289,9 @@ export function CompanyCallsView({ companyId }: CompanyCallsViewProps) {
           return (
           <div key={day} className="space-y-4">
             <div className="flex items-center justify-between gap-2 px-1">
-              <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+              <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
                 {day}
-              </h3>
+              </h2>
               {hasRecordedCalls && (
                 <Popover
                   open={batchAnalyzeOpenForDate === dateStr}

@@ -1,278 +1,150 @@
-import { useMemo, useState, useEffect, useCallback } from "react";
-import { useParams, useNavigate, useSearchParams } from "react-router-dom";
-import { AdminLayout } from "@/components/AdminLayout";
-import { Timeline, type TimelineDisplayItem } from "@/components/Timeline";
-import { useCompany } from "@/features/companies/hooks/useCompany";
-import { useCompanyTimeline } from "@/features/timeline/api/useCompanyTimeline";
-import type { TimelineItem as ApiTimelineItem } from "@/features/timeline/api/timeline.schemas";
-import { CompanyCallsView } from "@/features/calls/components/CompanyCallsView";
-import { mockTimelineItems, type TimelineItem } from "@/data/entityMockData";
-import { ArrowLeft, MoreHorizontal, AlertCircle, RefreshCw } from "lucide-react";
-import { Skeleton } from "@/components/ui/skeleton";
+import { useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { ArrowLeft, Plus } from "lucide-react";
+import { LoadError } from "@/components/LoadError";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CompanyCallsView } from "@/features/calls/components/CompanyCallsView";
+import { useCompany } from "@/features/companies/hooks/useCompany";
+import type { ActivityType } from "@/features/timeline/api/timeline.schemas";
+import { useCompanyTimeline } from "@/features/timeline/api/useCompanyTimeline";
+import { AddActivityDialog } from "@/features/timeline/components/AddActivityDialog";
+import { Timeline } from "@/features/timeline/components/Timeline";
+import { usePageTitle } from "@/hooks/usePageTitle";
+import { ApiError } from "@/shared/api/errors";
 
-const tabs = ["Summary", "Notes", "Next Steps", "Calls", "SMS", "Emails"] as const;
-type Tab = (typeof tabs)[number];
+/** `type` limits a tab to one kind of item. The calls tab has its own view. */
+const tabs: { value: string; label: string; type?: ActivityType; empty?: string }[] = [
+  { value: "summary", label: "Summary", empty: "Nothing on the timeline yet" },
+  { value: "calls", label: "Calls" },
+  { value: "notes", label: "Notes", type: "note", empty: "No notes yet" },
+  { value: "tasks", label: "Tasks", type: "task", empty: "No tasks yet" },
+  { value: "emails", label: "Emails", type: "email", empty: "No emails yet" },
+  { value: "sms", label: "SMS", type: "sms", empty: "No SMS yet" },
+];
 
-const tabToParam: Record<Tab, string> = {
-  Summary: "summary",
-  Notes: "notes",
-  "Next Steps": "next-steps",
-  Calls: "calls",
-  SMS: "sms",
-  Emails: "emails",
-};
+function CompanyTimeline({
+  companyId,
+  type,
+  emptyMessage,
+}: {
+  companyId: string;
+  type?: ActivityType;
+  emptyMessage: string;
+}) {
+  const { data, isPending, error, refetch } = useCompanyTimeline(companyId);
 
-const paramToTab: Record<string, Tab> = Object.fromEntries(
-  (Object.entries(tabToParam) as [Tab, string][]).map(([tab, param]) => [param, tab])
-) as Record<string, Tab>;
-
-const tabFilter: Record<Tab, TimelineItem["type"][] | null> = {
-  Summary: null,
-  Notes: ["note"],
-  "Next Steps": ["task"],
-  Calls: ["call"],
-  SMS: ["sms"],
-  Emails: ["email"],
-};
-
-function mapApiTimelineToDisplay(items: ApiTimelineItem[]): TimelineDisplayItem[] {
-  return items.map((item) => ({
-    id: item.id,
-    type: item.type as TimelineDisplayItem["type"],
-    title: item.title,
-    description: item.subtitle,
-    timestamp: item.occurredAt,
-    meta: item.meta,
-    ref:
-      item.ref && item.ref.kind && item.ref.id
-        ? { kind: item.ref.kind, id: item.ref.id }
-        : undefined,
-  }));
+  if (isPending) {
+    return (
+      <div role="status" className="space-y-4">
+        <span className="sr-only">Loading the timeline</span>
+        <Skeleton className="h-4 w-24" />
+        <Skeleton className="h-20 w-full" />
+        <Skeleton className="h-20 w-full" />
+      </div>
+    );
+  }
+  if (!data) return <LoadError error={error} onRetry={refetch} />;
+  return (
+    <Timeline
+      items={type ? data.filter((item) => item.type === type) : data}
+      emptyMessage={emptyMessage}
+    />
+  );
 }
 
+const BackLink = () => (
+  <Link
+    to="/entities"
+    className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+  >
+    <ArrowLeft className="h-4 w-4" aria-hidden />
+    Companies
+  </Link>
+);
+
 const EntityDetail = () => {
-  const { id: companyId } = useParams<{ id: string }>();
-  const navigate = useNavigate();
+  const { id: companyId = "" } = useParams<{ id: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
-  const tabParam = searchParams.get("tab") ?? "summary";
-  const callIdFromUrl = searchParams.get("callId") ?? null;
-  const activeTab = paramToTab[tabParam] ?? "Summary";
-  const { data: company, isLoading, isError } = useCompany(companyId);
-  const {
-    data: timelineData,
-    isLoading: timelineLoading,
-    isError: timelineError,
-    error: timelineErrorDetail,
-    refetch: refetchTimeline,
-  } = useCompanyTimeline(companyId ?? "");
+  const [isAdding, setIsAdding] = useState(false);
+  const { data: company, isPending, error, refetch } = useCompany(companyId);
+  const isMissing = error instanceof ApiError && error.status === 404;
+  usePageTitle(company?.name ?? (isMissing ? "Company not found" : "Company"));
 
-  const setActiveTab = useCallback(
-    (tab: Tab) => {
-      const param = tabToParam[tab];
-      const next = new URLSearchParams(searchParams);
-      next.set("tab", param);
-      if (tab !== "Calls") next.delete("callId");
-      setSearchParams(next, { replace: true });
-    },
-    [searchParams, setSearchParams]
-  );
+  const activeTab = tabs.find((tab) => tab.value === searchParams.get("tab")) ?? tabs[0];
 
-  const summaryTimelineItems = useMemo(() => {
-    if (!timelineData) return [];
-    return mapApiTimelineToDisplay(timelineData);
-  }, [timelineData]);
-
-  const filteredItems = useMemo(() => {
-    if (activeTab === "Calls") return [];
-    if (activeTab === "Summary") return []; // Summary uses API data
-    const types = tabFilter[activeTab];
-    if (!types) return mockTimelineItems;
-    return mockTimelineItems.filter((item) => types.includes(item.type));
-  }, [activeTab]);
-
-  const handleTimelineItemClick = useCallback(
-    (item: TimelineDisplayItem) => {
-      const callId =
-        (item.type === "call" || item.type === "call_analysis") &&
-        item.ref?.kind === "call"
-          ? item.ref.id
-          : null;
-      if (callId) {
-        setSearchParams(
-          (prev) => {
-            const next = new URLSearchParams(prev);
-            next.set("tab", "calls");
-            next.set("callId", callId);
-            return next;
-          },
-          { replace: true }
-        );
-      }
-    },
-    [setSearchParams]
-  );
-
-  useEffect(() => {
-    if (activeTab !== "Calls" || !callIdFromUrl) return;
-    const scrollToCall = () => {
-      const el = document.querySelector(`[data-call-id="${callIdFromUrl}"]`);
-      if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
-    };
-    scrollToCall();
-    const t1 = setTimeout(scrollToCall, 300);
-    const t2 = setTimeout(scrollToCall, 700);
-    return () => {
-      clearTimeout(t1);
-      clearTimeout(t2);
-    };
-  }, [activeTab, callIdFromUrl]);
-  if (!companyId) {
+  if (!company) {
     return (
-      <AdminLayout>
-        <div className="flex flex-col items-center justify-center py-20 space-y-3">
-          <p className="text-sm text-muted-foreground">Company not found</p>
-          <button
-            onClick={() => navigate("/entities")}
-            className="text-sm text-primary hover:underline"
-          >
-            Back to Companies
-          </button>
-        </div>
-      </AdminLayout>
-    );
-  }
-
-  if (isLoading) {
-    return (
-      <AdminLayout>
-        <div className="flex flex-col items-center justify-center py-20">
-          <p className="text-sm text-muted-foreground">Loading company…</p>
-        </div>
-      </AdminLayout>
-    );
-  }
-
-  if (isError || !company) {
-    return (
-      <AdminLayout>
-        <div className="flex flex-col items-center justify-center py-20 space-y-3">
-          <p className="text-sm text-muted-foreground">Company not found</p>
-          <button
-            onClick={() => navigate("/entities")}
-            className="text-sm text-primary hover:underline"
-          >
-            Back to Companies
-          </button>
-        </div>
-      </AdminLayout>
+      <div className="space-y-4">
+        <BackLink />
+        {isPending && (
+          <p role="status" className="py-16 text-center text-sm text-muted-foreground">
+            Loading company…
+          </p>
+        )}
+        {isMissing && (
+          <h1 className="py-16 text-center text-sm text-muted-foreground">Company not found</h1>
+        )}
+        {error && !isMissing && <LoadError error={error} onRetry={refetch} />}
+      </div>
     );
   }
 
   return (
-    <AdminLayout>
-      <div className="space-y-6">
-        <div className="space-y-4">
-          <button
-            onClick={() => navigate("/entities")}
-            className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Companies
-          </button>
-
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <h1 className="text-xl font-semibold text-foreground">
-                {company.name}
-              </h1>
-            </div>
-            <button
-              className="rounded-md border border-border p-2 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-              aria-label="More options"
-            >
-              <MoreHorizontal className="h-4 w-4" />
-            </button>
-          </div>
+    <div className="space-y-6">
+      <div className="space-y-4">
+        <BackLink />
+        <div className="flex items-center justify-between gap-4">
+          <h1 className="min-w-0 break-words text-xl font-semibold text-foreground">
+            {company.name}
+          </h1>
+          <Button onClick={() => setIsAdding(true)} className="shrink-0">
+            <Plus aria-hidden />
+            Add activity
+          </Button>
         </div>
-
-        <div className="flex gap-1 overflow-x-auto border-b border-border -mx-1 px-1">
-          {tabs.map((tab) => (
-            <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              className={`whitespace-nowrap px-3 py-2 text-sm font-medium transition-colors border-b-2 -mb-px ${
-                activeTab === tab
-                  ? "border-primary text-foreground"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {tab}
-            </button>
-          ))}
-        </div>
-
-        {activeTab === "Calls" ? (
-          <CompanyCallsView companyId={companyId} />
-        ) : activeTab === "Summary" ? (
-          <>
-            {timelineLoading && (
-              <div className="space-y-4">
-                <Skeleton className="h-4 w-24" />
-                <Skeleton className="h-20 w-full" />
-                <Skeleton className="h-20 w-full" />
-                <Skeleton className="h-20 w-full" />
-              </div>
-            )}
-            {!timelineLoading && timelineError && (
-              <div className="flex flex-col items-center justify-center py-16 text-center space-y-3">
-                <AlertCircle className="h-8 w-8 text-destructive" />
-                <p className="text-sm text-muted-foreground">
-                  {timelineErrorDetail instanceof Error
-                    ? timelineErrorDetail.message
-                    : "Failed to load timeline"}
-                </p>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => refetchTimeline()}
-                  className="gap-2"
-                >
-                  <RefreshCw className="h-4 w-4" />
-                  Retry
-                </Button>
-              </div>
-            )}
-            {!timelineLoading && !timelineError && summaryTimelineItems.length === 0 && (
-              <Timeline
-                items={[]}
-                emptyMessage="No timeline items yet"
-                onItemClick={handleTimelineItemClick}
-              />
-            )}
-            {!timelineLoading && !timelineError && summaryTimelineItems.length > 0 && (
-              <Timeline
-                items={summaryTimelineItems}
-                emptyMessage="No timeline items yet"
-                onItemClick={handleTimelineItemClick}
-              />
-            )}
-          </>
-        ) : (
-          <Timeline
-            items={filteredItems.map((item) => ({
-              id: item.id,
-              type: item.type as TimelineDisplayItem["type"],
-              title: item.title,
-              description: item.description,
-              timestamp: item.timestamp,
-              meta: item.meta,
-            }))}
-            emptyMessage={`No ${activeTab.toLowerCase()} yet`}
-          />
-        )}
       </div>
-    </AdminLayout>
+
+      {/* Manual activation: choosing a tab changes the URL, so arrow keys only move focus. */}
+      <Tabs
+        value={activeTab.value}
+        onValueChange={(tab) => setSearchParams({ tab }, { replace: true })}
+        activationMode="manual"
+      >
+        <TabsList
+          aria-label={`${company.name} records`}
+          className="flex h-auto justify-start overflow-x-auto rounded-none border-b border-border bg-transparent p-0"
+        >
+          {tabs.map(({ value, label }) => (
+            <TabsTrigger
+              key={value}
+              value={value}
+              className="rounded-none border-b-2 border-transparent px-2 py-2.5 sm:px-3 focus-visible:ring-inset focus-visible:ring-offset-0 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+            >
+              {label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        {tabs.map(({ value, type, empty = "" }) => (
+          <TabsContent key={value} value={value} className="mt-6">
+            {value === "calls" ? (
+              <CompanyCallsView companyId={companyId} focusCallId={searchParams.get("callId")} />
+            ) : (
+              <CompanyTimeline companyId={companyId} type={type} emptyMessage={empty} />
+            )}
+          </TabsContent>
+        ))}
+      </Tabs>
+
+      {isAdding && (
+        <AddActivityDialog
+          companyId={companyId}
+          initialType={activeTab.type ?? "note"}
+          onClose={() => setIsAdding(false)}
+        />
+      )}
+    </div>
   );
 };
 
