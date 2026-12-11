@@ -52,7 +52,8 @@ The analysis text itself is filled in from a template for now. The job, progress
 |----------|-----------|----------|
 | 202 + jobId for analysis | Avoids long-running HTTP requests; client gets immediate feedback and can show progress or wait for WS. | Client must handle async completion (WS or polling). |
 | Progress per section (calls × sections) | Smooth progress for batch jobs; users see incremental updates. | More DB writes and WS messages per job. |
-| Timeline built on-the-fly (calls + call_analysis from Call; pseudo note/email/sms/task in memory) | Single source of truth (Call model); no duplicate timeline storage for analysis. Pseudo items keep the UX consistent without new tables. | Timeline endpoint does more work per request; pseudo items are deterministic, not user-editable. |
+| Timeline merged on read (calls and analyses from Call; notes, tasks, emails and SMS from TimelineItem) | Each fact is stored once, so a call and its timeline entry can never disagree. | The endpoint reads two collections and returns the whole timeline. A long history would need paging. |
+| Owner and expiry date on what demo visitors add | The demo is public and writable, but one visitor never sees what another typed, and a MongoDB TTL index cleans up after a day. | Every query on companies and timeline items must filter on the owner. The sample calls and their analyses are still shared. |
 | Socket.IO per user room | Simple targeting; only the user who started the job gets progress and completion. | Requires auth and room join on connect. |
 | JWT login with a public demo account | Visitors get in with one click, while the API and the socket still check a signed token. | No sign-up or roles yet; a token stays valid until it expires (12 hours). |
 

@@ -1,4 +1,5 @@
 import mongoose, { Schema, Model } from "mongoose";
+import { ownershipFields, type Ownership } from "../ownership";
 
 const typeEnum = [
   "call",
@@ -15,7 +16,7 @@ export interface ITimelineItemRef {
   id: string;
 }
 
-export interface ITimelineItem {
+export interface ITimelineItem extends Ownership {
   _id: mongoose.Types.ObjectId;
   publicId: string;
   companyPublicId: string;
@@ -25,6 +26,8 @@ export interface ITimelineItem {
   subtitle?: string;
   meta?: Record<string, unknown>;
   ref?: ITimelineItemRef;
+  /** Tasks only. Per user, because every visitor shares the sample tasks. */
+  doneBy?: string[];
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -44,6 +47,8 @@ const timelineItemSchema = new Schema<ITimelineItem>(
     subtitle: String,
     meta: Schema.Types.Mixed,
     ref: timelineItemRefSchema,
+    doneBy: { type: [String], default: undefined },
+    ...ownershipFields,
   },
   { timestamps: true }
 );

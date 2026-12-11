@@ -12,6 +12,8 @@ A workspace for small finance and sales teams. Each company gets one timeline of
 
 - **Background jobs without blocking requests.** Starting an analysis returns `202 Accepted` and a job id. The work continues on the server.
 - **Live progress.** Socket.IO sends job events only to the user who started the job. The page then refreshes the affected TanStack Query data.
+- **A public demo people can write to.** Each record a visitor adds has an owner and an expiry date, and company and timeline queries filter on the owner.
+- **Accessible by default.** Native dialogs, real links and labels, full keyboard use, and a theme that follows the system.
 - **Typed from end to end.** Both sides are TypeScript. Zod checks request bodies on the server and responses in the browser.
 - **Tests on every pull request.** API and realtime tests run against an in-memory MongoDB.
 
@@ -19,10 +21,11 @@ A workspace for small finance and sales teams. Each company gets one timeline of
 
 | Part | State |
 |---|---|
-| Companies, calls, jobs, progress events, sign-in | Working, stored in MongoDB |
+| Companies, calls, notes, tasks, emails and SMS, analysis jobs, progress events, dashboard, sign-in | Working, stored in MongoDB |
+| The records you see first | Sample data. No phone, email or SMS service is connected, so nothing is sent. |
 | Call analysis text | **Filled in from a template. No AI model is called yet.** |
-| Notes, emails, SMS and tasks on the timeline | Generated sample items |
-| Dashboard, Reports, Integrations, Settings, "Add Company" | Interface only |
+
+Every demo sign-in is its own visitor: the companies and activity you add are visible only to you, and MongoDB deletes them after a day.
 
 ## How an analysis runs
 
@@ -64,7 +67,7 @@ cp .env.example .env
 npm run dev        # http://localhost:5173
 ```
 
-Click **Try the demo**, or sign in with `demo@ledgerflow.example` and `ledgerflow-demo`. That account is public on purpose and only sees sample data.
+Click **Try the demo**, or sign in with `demo@ledgerflow.example` and `ledgerflow-demo`. That account is public on purpose.
 
 ## Tests
 
@@ -74,6 +77,10 @@ cd frontend && npm test
 ```
 
 The first backend run downloads a MongoDB binary.
+
+## Web guidance for coding agents
+
+This project was built with help from AI coding agents. [`.claude/skills/modern-web-guidance`](.claude/skills/modern-web-guidance/SKILL.md) points them to [Modern Web Guidance](https://github.com/GoogleChrome/modern-web-guidance), the Chrome team's guides for web interfaces. [`.mwgrc`](.mwgrc) turns its usage reporting off.
 
 ## Deploy
 

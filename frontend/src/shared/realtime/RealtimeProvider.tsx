@@ -43,6 +43,11 @@ export function RealtimeProvider({
     null
   );
 
+  // The next person to sign in on this browser must not see the previous one's data.
+  useEffect(() => {
+    if (!isAuthenticated) queryClient.clear();
+  }, [isAuthenticated, queryClient]);
+
   useEffect(() => {
     if (!WS_URL || !isAuthenticated) {
       if (socketRef.current) {
@@ -96,6 +101,7 @@ export function RealtimeProvider({
       queryClient.invalidateQueries({
         queryKey: ["companyTimeline", payload.companyId],
       });
+      queryClient.invalidateQueries({ queryKey: ["overview"] });
       toast.success("Call analysis ready");
       readyTimeoutRef.current = setTimeout(() => setCurrentJob(null), 2000);
     });

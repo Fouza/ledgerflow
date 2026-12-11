@@ -1,100 +1,112 @@
-import { useNavigate } from "react-router-dom";
-import { AdminLayout } from "@/components/AdminLayout";
-import { useCompanies } from "@/features/companies/hooks/useCompanies";
+import { useState } from "react";
+import { Link } from "react-router-dom";
 import { Plus, Search } from "lucide-react";
+import { LoadError } from "@/components/LoadError";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { AddCompanyDialog } from "@/features/companies/components/AddCompanyDialog";
+import { useCompanies } from "@/features/companies/hooks/useCompanies";
+import { usePageTitle } from "@/hooks/usePageTitle";
+import { formatDate } from "@/shared/dates";
 
 const Entities = () => {
-  const navigate = useNavigate();
-  const { data: companies, isLoading, isError, error } = useCompanies();
+  usePageTitle("Companies");
+  const { data: companies, isPending, error, refetch } = useCompanies();
+  const [search, setSearch] = useState("");
+  const [isAdding, setIsAdding] = useState(false);
+
+  const query = search.trim().toLowerCase();
+  const matches = (companies ?? []).filter((c) => c.name.toLowerCase().includes(query));
 
   return (
-    <AdminLayout>
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-xl font-semibold text-foreground">Companies</h1>
-            <p className="text-sm text-muted-foreground">Manage your companies</p>
-          </div>
-          <button
-            className="flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 transition-opacity"
-            aria-label="Add company"
-          >
-            <Plus className="h-4 w-4" />
-            Add Company
-          </button>
+    <div className="space-y-6">
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-semibold text-foreground">Companies</h1>
+          <p className="text-sm text-muted-foreground">
+            Open a company to see its calls and timeline
+          </p>
         </div>
-
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1 max-w-sm">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              placeholder="Search companies..."
-              className="w-full rounded-md border border-input bg-background pl-9 pr-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-1"
-              aria-label="Search companies"
-            />
-          </div>
-        </div>
-
-        <div className="ledger-card overflow-hidden">
-          {isLoading && (
-            <div className="px-4 py-8 text-center text-sm text-muted-foreground">
-              Loading companies…
-            </div>
-          )}
-          {isError && (
-            <div className="px-4 py-8 text-center">
-              <p className="text-sm text-destructive">
-                {error instanceof Error ? error.message : "Failed to load companies"}
-              </p>
-            </div>
-          )}
-          {!isLoading && !isError && (!companies || companies.length === 0) && (
-            <div className="px-4 py-8 text-center text-sm text-muted-foreground">
-              No companies yet
-            </div>
-          )}
-          {!isLoading && !isError && companies && companies.length > 0 && (
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border">
-                  <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                    Name
-                  </th>
-                  <th className="px-4 py-3 text-left font-medium text-muted-foreground hidden sm:table-cell">
-                    ID
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {companies.map((company) => (
-                  <tr
-                    key={company.id}
-                    onClick={() => navigate(`/entities/${company.id}`)}
-                    className="border-b border-border last:border-0 hover:bg-muted/50 transition-colors cursor-pointer"
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        navigate(`/entities/${company.id}`);
-                      }
-                    }}
-                    aria-label={`View ${company.name}`}
-                  >
-                    <td className="px-4 py-3 font-medium text-foreground">
-                      {company.name}
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground hidden sm:table-cell">
-                      {company.id}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
+        <Button onClick={() => setIsAdding(true)}>
+          <Plus aria-hidden />
+          Add company
+        </Button>
       </div>
-    </AdminLayout>
+
+      <div role="search" className="relative max-w-sm">
+        <Search
+          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+          aria-hidden
+        />
+        <Input
+          type="search"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search companies"
+          aria-label="Search companies"
+          autoComplete="off"
+          className="pl-9"
+        />
+        <p role="status" className="sr-only">
+          {query && companies && `${matches.length} of ${companies.length} companies`}
+        </p>
+      </div>
+
+      {isPending && (
+        <p role="status" className="py-8 text-center text-sm text-muted-foreground">
+          Loading companies…
+        </p>
+      )}
+      {!companies && error && <LoadError error={error} onRetry={refetch} />}
+      {companies && matches.length === 0 && (
+        <p className="py-8 text-center text-sm text-muted-foreground">
+          {query ? `No company matches “${search.trim()}”` : "No companies yet"}
+        </p>
+      )}
+      {matches.length > 0 && (
+        <div className="ledger-card overflow-hidden">
+          <table className="w-full text-sm">
+            <caption className="sr-only">Companies</caption>
+            <thead>
+              <tr className="border-b border-border text-left text-muted-foreground">
+                <th scope="col" className="px-4 py-3 font-medium">
+                  Name
+                </th>
+                <th scope="col" className="px-4 py-3 text-right font-medium">
+                  Calls
+                </th>
+                <th scope="col" className="px-4 py-3 text-right font-medium">
+                  Last call
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {matches.map((company) => (
+                <tr
+                  key={company.id}
+                  className="relative border-b border-border transition-colors last:border-0 focus-within:bg-muted/50 hover:bg-muted/50"
+                >
+                  <th scope="row" className="break-words px-4 py-3 text-left font-medium text-foreground">
+                    {/* The link covers the whole row. */}
+                    <Link to={`/entities/${company.id}`} className="after:absolute after:inset-0">
+                      {company.name}
+                    </Link>
+                  </th>
+                  <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">
+                    {company.callCount}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3 text-right text-muted-foreground">
+                    {company.lastCallAt ? formatDate(company.lastCallAt) : "None yet"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {isAdding && <AddCompanyDialog onClose={() => setIsAdding(false)} />}
+    </div>
   );
 };
 

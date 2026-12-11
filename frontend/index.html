@@ -3,6 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // Applies the saved theme before the first paint. shared/theme.ts handles changes.
+      (() => {
+        let saved = null;
+        try {
+          saved = localStorage.getItem("color-scheme");
+        } catch {}
+        if (saved) document.querySelector('meta[name="color-scheme"]').content = saved;
+        const dark = saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.classList.toggle("dark", dark);
+      })();
+    </script>
     <title>LedgerFlow</title>
     <meta name="description" content="SME workspace with timeline + AI call analysis" />
     <meta name="author" content="Fouzi Oukacha" />

@@ -4,9 +4,10 @@ import app from "../src/app";
 import { config } from "../src/config/env";
 import { DEMO_USER } from "../src/services/authService";
 
-export function demoAuthHeader(): { Authorization: string } {
+/** Pass a different `userId` to act as another visitor. */
+export function demoAuthHeader(userId: string = DEMO_USER.publicId): { Authorization: string } {
   const token = jwt.sign({ email: DEMO_USER.email }, config.jwtSecret, {
-    subject: DEMO_USER.publicId,
+    subject: userId,
     expiresIn: "5m",
   });
   return { Authorization: `Bearer ${token}` };

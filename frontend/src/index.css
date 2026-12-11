@@ -11,6 +11,9 @@
 
 @layer base {
   :root {
+    /* Native controls and scrollbars follow the theme. */
+    color-scheme: light;
+
     /* ── Brand ── */
     --brand: 220 70% 50%;
     --brand-foreground: 0 0% 100%;
@@ -78,6 +81,9 @@
   }
 
   .dark {
+    color-scheme: dark;
+
+    --brand-muted: 220 40% 18%;
     --background: 220 20% 7%;
     --foreground: 220 10% 90%;
 
@@ -129,6 +135,32 @@
   body {
     @apply bg-background text-foreground antialiased;
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  }
+}
+
+/* ── Native dialogs ── */
+@layer components {
+  .modal-dialog::backdrop {
+    background: hsl(220 20% 5% / 0.5);
+    /* Makes the backdrop contain scrolling, so the page behind stays still. */
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+
+  .modal-dialog {
+    overscroll-behavior: contain;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .nav-drawer[open] {
+      animation: nav-drawer-in 200ms ease-out;
+    }
+  }
+
+  @keyframes nav-drawer-in {
+    from {
+      transform: translateX(-100%);
+    }
   }
 }
 

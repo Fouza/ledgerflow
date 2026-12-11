@@ -1,18 +1,30 @@
-import { Call } from "../models/Call";
+import { randomBytes } from "crypto";
+import { Call, type ICall } from "../models/Call";
+import { TimelineItem, type ITimelineItem } from "../models/TimelineItem";
+import { ownedBy, visibleTo } from "../ownership";
+
+export const ACTIVITY_TYPES = ["note", "task", "email", "sms"] as const;
+export type ActivityType = (typeof ACTIVITY_TYPES)[number];
 
 export interface TimelineItemResponse {
   id: string;
   companyId: string;
-  type: "call" | "call_analysis" | "note" | "email" | "sms" | "task";
+  type: "call" | "call_analysis" | ActivityType;
   occurredAt: string;
   title: string;
   subtitle?: string;
   meta?: Record<string, unknown>;
   ref?: { kind: "call" | "job"; id: string };
+  /** Tasks only. */
+  done?: boolean;
 }
 
-function formatOccurredAt(d: Date): string {
-  return d instanceof Date ? d.toISOString() : String(d);
+export interface NewActivity {
+  type: ActivityType;
+  title: string;
+  details?: string;
+  /** Tasks only, as YYYY-MM-DD. */
+  due?: string;
 }
 
 function formatDuration(sec: number): string {
@@ -22,121 +34,107 @@ function formatDuration(sec: number): string {
   return s > 0 ? `${m}m ${s}s` : `${m}m`;
 }
 
-/** Simple deterministic hash from string for pseudo-item timestamps */
-function hashString(s: string): number {
-  let h = 0;
-  for (let i = 0; i < s.length; i++) {
-    h = (h << 5) - h + s.charCodeAt(i);
-    h |= 0;
-  }
-  return Math.abs(h);
+function fromCall(call: ICall): TimelineItemResponse {
+  return {
+    id: call.publicId,
+    companyId: call.companyPublicId,
+    type: "call",
+    occurredAt: call.occurredAt.toISOString(),
+    title:
+      call.direction === "inbound"
+        ? `Inbound call with ${call.contactName}`
+        : `Outbound call to ${call.contactName}`,
+    subtitle: `${call.status} • ${formatDuration(call.durationSec)}`,
+    meta: {
+      durationSec: call.durationSec,
+      status: call.status,
+      contactName: call.contactName,
+      phone: call.phone,
+    },
+    ref: { kind: "call", id: call.publicId },
+  };
 }
 
-/** Generate deterministic pseudo timeline items (notes, emails, sms, tasks) in memory. Not stored in DB. */
-function generatePseudoItems(companyId: string): TimelineItemResponse[] {
-  const seed = hashString(companyId);
-  const baseMs = 1700000000000 + (seed % 80000000000); // stable base in 2023–2025 range
-  const day = 86400000;
-
-  const items: TimelineItemResponse[] = [
+function fromAnalysis(call: ICall): TimelineItemResponse[] {
+  if (!call.analysis?.analyzedAt || !call.analysis.sections) return [];
+  const sections = Object.keys(call.analysis.sections);
+  return [
     {
-      id: `${companyId}-note-1`,
-      companyId,
-      type: "note",
-      occurredAt: new Date(baseMs).toISOString(),
-      title: "Note",
-      subtitle: "General note",
-    },
-    {
-      id: `${companyId}-note-2`,
-      companyId,
-      type: "note",
-      occurredAt: new Date(baseMs - day * 2).toISOString(),
-      title: "Follow-up note",
-      subtitle: "Meeting follow-up",
-    },
-    {
-      id: `${companyId}-email-1`,
-      companyId,
-      type: "email",
-      occurredAt: new Date(baseMs - day).toISOString(),
-      title: "Email",
-      subtitle: "Correspondence",
-    },
-    {
-      id: `${companyId}-sms-1`,
-      companyId,
-      type: "sms",
-      occurredAt: new Date(baseMs - day * 3).toISOString(),
-      title: "SMS",
-      subtitle: "Text message",
-    },
-    {
-      id: `${companyId}-task-1`,
-      companyId,
-      type: "task",
-      occurredAt: new Date(baseMs - day * 5).toISOString(),
-      title: "Task",
-      subtitle: "To-do",
-      meta: { due: "pending" },
+      id: `ti-analysis-${call.publicId}`,
+      companyId: call.companyPublicId,
+      type: "call_analysis",
+      occurredAt: call.analysis.analyzedAt.toISOString(),
+      title: "Call analysis completed",
+      subtitle: `${call.contactName} • ${sections.length} section${sections.length !== 1 ? "s" : ""}`,
+      meta: { sections },
+      ref: { kind: "call", id: call.publicId },
     },
   ];
-  return items;
 }
 
-export async function getCompanyTimeline(
-  companyPublicId: string
+function fromActivity(item: ITimelineItem, userId: string): TimelineItemResponse {
+  return {
+    id: item.publicId,
+    companyId: item.companyPublicId,
+    type: item.type,
+    occurredAt: item.occurredAt.toISOString(),
+    title: item.title,
+    subtitle: item.subtitle,
+    meta: item.meta,
+    ...(item.type === "task" && { done: item.doneBy?.includes(userId) ?? false }),
+  };
+}
+
+/** Calls, their analyses, and the stored notes, tasks, emails and messages, newest first. */
+export async function getTimeline(
+  companyPublicIds: string[],
+  userId: string
 ): Promise<TimelineItemResponse[]> {
-  const calls = await Call.find({ companyPublicId })
-    .sort({ occurredAt: -1 })
-    .lean();
+  const companyPublicId = { $in: companyPublicIds };
+  const [calls, activities] = await Promise.all([
+    Call.find({ companyPublicId }).select("-transcriptText").lean(),
+    TimelineItem.find({
+      companyPublicId,
+      type: { $in: ACTIVITY_TYPES },
+      ...visibleTo(userId),
+    }).lean(),
+  ]);
+  return [
+    ...calls.map(fromCall),
+    ...calls.flatMap(fromAnalysis),
+    ...activities.map((item) => fromActivity(item, userId)),
+  ].sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt));
+}
 
-  const callItems: TimelineItemResponse[] = calls.map((c) => {
-    const isInbound = c.direction === "inbound";
-    const title = isInbound
-      ? `Inbound call with ${c.contactName}`
-      : `Outbound call to ${c.contactName}`;
-    const subtitle = `${c.status} • ${formatDuration(c.durationSec)}`;
-    return {
-      id: c.publicId,
-      companyId: c.companyPublicId,
-      type: "call" as const,
-      occurredAt: formatOccurredAt(c.occurredAt),
-      title,
-      subtitle,
-      meta: {
-        durationSec: c.durationSec,
-        status: c.status,
-        contactName: c.contactName,
-        phone: c.phone,
-      },
-      ref: { kind: "call" as const, id: c.publicId },
-    };
+export async function addActivity(
+  companyPublicId: string,
+  { type, title, details, due }: NewActivity,
+  userId: string
+): Promise<TimelineItemResponse> {
+  const item = await TimelineItem.create({
+    publicId: `ti-${randomBytes(8).toString("hex")}`,
+    companyPublicId,
+    type,
+    occurredAt: new Date(),
+    title,
+    subtitle: details,
+    meta: due ? { due } : undefined,
+    ...ownedBy(userId),
   });
+  return fromActivity(item.toObject(), userId);
+}
 
-  const callAnalysisItems: TimelineItemResponse[] = [];
-  for (const c of calls) {
-    const analyzedAt = c.analysis?.analyzedAt;
-    if (!analyzedAt || !c.analysis?.sections) continue;
-    const sectionKeys = Object.keys(c.analysis.sections);
-    const sectionCount = sectionKeys.length;
-    callAnalysisItems.push({
-      id: `ti-analysis-${c.publicId}`,
-      companyId: c.companyPublicId,
-      type: "call_analysis",
-      occurredAt: formatOccurredAt(analyzedAt),
-      title: "Call analysis completed",
-      subtitle: `${c.contactName} • ${sectionCount} section${sectionCount !== 1 ? "s" : ""}`,
-      meta: { sections: sectionKeys },
-      ref: { kind: "call", id: c.publicId },
-    });
-  }
-
-  const pseudoItems = generatePseudoItems(companyPublicId);
-
-  const merged = [...callItems, ...callAnalysisItems, ...pseudoItems].sort(
-    (a, b) =>
-      new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime()
-  );
-  return merged;
+/** Returns null when the task does not exist or belongs to another user. */
+export async function setTaskDone(
+  companyPublicId: string,
+  publicId: string,
+  done: boolean,
+  userId: string
+): Promise<TimelineItemResponse | null> {
+  const item = await TimelineItem.findOneAndUpdate(
+    { publicId, companyPublicId, type: "task", ...visibleTo(userId) },
+    done ? { $addToSet: { doneBy: userId } } : { $pull: { doneBy: userId } },
+    { new: true }
+  ).lean();
+  return item ? fromActivity(item, userId) : null;
 }

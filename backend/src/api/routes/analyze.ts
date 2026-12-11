@@ -30,7 +30,7 @@ router.post("/", async (req: Request, res: Response) => {
     return;
   }
 
-  const company = await companyRepo.getCompany(companyId);
+  const company = await companyRepo.getCompany(companyId, userId);
   if (!company) {
     res.status(400).json({ error: "Company not found" });
     return;

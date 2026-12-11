@@ -1,62 +1,47 @@
-import { Menu, Moon, Sun, LogOut } from "lucide-react";
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { LogOut, Menu, Moon, Sun } from "lucide-react";
 import { useAuth } from "@/features/auth/useAuth";
+import { toggleTheme, useTheme } from "@/shared/theme";
+
+const iconButton =
+  "rounded-md p-2 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground";
 
 interface TopBarProps {
-  onMobileMenuToggle: () => void;
+  mobileMenuOpen: boolean;
+  onMobileMenuOpen: () => void;
 }
 
-export function TopBar({ onMobileMenuToggle }: TopBarProps) {
-  const navigate = useNavigate();
+export function TopBar({ mobileMenuOpen, onMobileMenuOpen }: TopBarProps) {
   const { logout } = useAuth();
-  const [dark, setDark] = useState(() =>
-    document.documentElement.classList.contains("dark")
-  );
-
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", dark);
-  }, [dark]);
-
-  const handleLogout = () => {
-    logout();
-    navigate("/login");
-  };
+  const theme = useTheme();
+  const ThemeIcon = theme === "dark" ? Sun : Moon;
 
   return (
-    <header className="flex h-14 items-center justify-between border-b border-topbar-border bg-topbar px-4">
-      <div className="flex items-center gap-3">
+    <header className="flex h-14 shrink-0 items-center justify-between border-b border-topbar-border bg-topbar px-4">
+      <div className="flex items-center gap-2 lg:hidden">
         <button
-          onClick={onMobileMenuToggle}
-          className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground lg:hidden"
-          aria-label="Toggle menu"
+          type="button"
+          onClick={onMobileMenuOpen}
+          className={iconButton}
+          aria-label="Open menu"
+          aria-expanded={mobileMenuOpen}
         >
-          <Menu className="h-5 w-5" />
+          <Menu className="h-5 w-5" aria-hidden />
         </button>
-        <div className="flex items-center gap-2">
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-primary text-primary-foreground text-xs font-bold">
-            LF
-          </div>
-          <span className="text-sm font-semibold text-topbar-foreground">
-            LedgerFlow
-          </span>
-        </div>
+        <span className="text-sm font-semibold text-topbar-foreground">LedgerFlow</span>
       </div>
 
-      <div className="flex items-center gap-1">
+      <div className="ml-auto flex items-center gap-1">
         <button
-          onClick={handleLogout}
-          className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-          aria-label="Log out"
+          type="button"
+          onClick={toggleTheme}
+          className={iconButton}
+          aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
         >
-          <LogOut className="h-4 w-4" />
+          <ThemeIcon className="h-4 w-4" aria-hidden />
         </button>
-        <button
-          onClick={() => setDark(!dark)}
-          className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-          aria-label="Toggle theme"
-        >
-          {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+        {/* RequireAuth opens the login page once the session is cleared. */}
+        <button type="button" onClick={logout} className={iconButton} aria-label="Log out">
+          <LogOut className="h-4 w-4" aria-hidden />
         </button>
       </div>
     </header>
